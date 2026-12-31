@@ -23,4 +23,24 @@ cmp "$run/input.patch" "$run/check.patch"
 
 **预期有变更却看不到差异、范围不一致或输入在审查中变化时，停止验收。** 不给出 PASS。记录派发前的实际状态，验收时与其比较，区分原有变化和受托方新增修改。
 
-工作树共享 Git 元数据，无法隔离凭证、网络及其他工具。需要强制只读时先落实环境限制。收尾前保存所需结果，检查主树、子模块内的改动和未跟踪文件。仅对本次创建且已确认无待保留内容的树运行 `git worktree remove "$run/tree"`。初始化过子模块时 Git 可能拒绝清理，保留现场并说明原因，不自动强删。
+工作树共享 Git 元数据，无法隔离凭证、网络及其他工具。需要强制只读时先落实环境限制。
+
+## 回收临时工作树
+
+先保存审核结果，检查工作树和子模块内的变化。仅对上面用 `apply --index` 导入补丁的临时树，在原仓库根目录沿用本次的 `run` 和 `base` 执行以下步骤。确认审核已结束且没有待保留的内容。额外文件（包括忽略文件）、未暂存改动、基线或暂存补丁变化都会中止清理。
+
+```sh
+set -eu
+tree="${run:?}/tree"
+test "$(git -C "$tree" rev-parse HEAD)" = "${base:?}"
+git -C "$tree" diff --quiet --ignore-submodules=none
+git -C "$tree" ls-files --others > "$run/extra-files"
+test ! -s "$run/extra-files"
+git -C "$tree" diff --cached --binary --no-ext-diff --no-textconv HEAD > "$run/after.patch"
+cmp "$run/input.patch" "$run/after.patch"
+git -C "$tree" apply --reverse --index --check "$run/input.patch"
+git -C "$tree" apply --reverse --index "$run/input.patch"
+git worktree remove "$tree"
+```
+
+未导入补丁的干净临时树可直接用 `git worktree remove "$run/tree"`。如有额外变化、初始化的子模块导致 Git 拒绝移除，或任一步失败，保留现场并报告原因，不自动强删。

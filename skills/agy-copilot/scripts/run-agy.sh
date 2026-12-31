@@ -10,7 +10,7 @@ if [ "${1:-}" = --write ]; then write=yes; shift; fi
 task=$1
 [ "$write" = no ] || [ "$task" = implementation ] || fail '--write requires implementation'
 [ -d "$2" ] || fail 'missing workspace'
-tree=$(CDPATH= cd -- "$2" && pwd -P)
+tree=$(CDPATH= cd -P -- "$2" && pwd -P)
 [ -f "$3" ] && grep -q '[^[:space:]]' "$3" || fail 'empty or missing prompt'
 case "$task" in
   review) default=gemini-4-neon-high ;;

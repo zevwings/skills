@@ -11,19 +11,24 @@ FAKE = """#!/bin/sh
 set -eu
 case "${OUTCOME:-}" in
   error) exit 7 ;;
-  empty) printf '  '; exit ;;
   denied) echo 'auto-denied' >&2 ;;
   conflict) echo 'warning: --mode plan has no effect' >&2 ;;
 esac
+pwd -P > "$CAPTURE/cwd"
 if [ "$1" = exec ]; then
   while [ "$1" != -o ]; do printf '%s\\n' "$1"; shift; done > "$CAPTURE/args"
   cat > "$CAPTURE/input"
-  echo done > "$2"
+  [ "${OUTCOME:-}" != missing ] || exit 0
+  exec > "$2"
 else
   while [ "$1" != -p ]; do printf '%s\\n' "$1"; shift; done > "$CAPTURE/args"
   printf '%s' "$2" > "$CAPTURE/input"
-  echo done
 fi
+case "${OUTCOME:-}" in
+  empty) exit 0 ;;
+  whitespace) printf '  ' ;;
+  *) echo done ;;
+esac
 """
 
 
@@ -71,6 +76,30 @@ class Copilots(unittest.TestCase):
         self.assertIn(self.prompt.read_text(), prompt)
         return (self.root / "args").read_text().splitlines()
 
+    def test_snapshot_guides_match(self):
+        installed = self.root / ".agents/skills"
+        self.assertEqual(
+            (installed / "agy-copilot/references/snapshot.md").read_bytes(),
+            (installed / "codex-copilot/references/snapshot.md").read_bytes(),
+        )
+
+    def test_physical_workspace_after_symlink(self):
+        target = self.root / "physical"
+        (target / "sub").mkdir(parents=True)
+        expected = target / "repo"
+        expected.mkdir()
+        (self.root / "repo").mkdir()
+        link = self.root / "link"
+        link.symlink_to(target / "sub", target_is_directory=True)
+        self.tree = link / ".." / "repo"
+        for tool in ("agy", "codex"):
+            with self.subTest(tool=tool):
+                args = self.flags(tool)
+                cwd = (self.root / "cwd").read_text().strip()
+                self.assertTrue(expected.samefile(cwd))
+                if tool == "codex":
+                    self.assertTrue(expected.samefile(args[args.index("-C") + 1]))
+
     def test_defaults_and_permissions(self):
         for task, effort in [("review", "high"), ("analysis", "xhigh"),
                              ("implementation", "medium")]:
@@ -104,6 +133,13 @@ class Copilots(unittest.TestCase):
             self.assertNotEqual(self.launch(tool, write=True).returncode, 0)
             self.assertNotEqual(self.launch(tool, "unknown").returncode, 0)
             self.assertEqual(self.launch(tool, OUTCOME="error").returncode, 7)
-            self.assertNotEqual(self.launch(tool, OUTCOME="empty").returncode, 0)
+            for outcome, content in (("empty", b""), ("whitespace", b"  ")):
+                with self.subTest(tool=tool, outcome=outcome):
+                    result = self.launch(tool, OUTCOME=outcome)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual((Path(result.stdout.strip()) / "report.txt").read_bytes(), content)
+        missing = self.launch("codex", OUTCOME="missing")
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertFalse((Path(missing.stdout.strip()) / "report.txt").exists())
         for reason in ("denied", "conflict"):
             self.assertNotEqual(self.launch("agy", OUTCOME=reason).returncode, 0)
