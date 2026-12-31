@@ -32,6 +32,12 @@ git worktree add --detach "$run/tree" "$target" || exit 1
 
 worktree 共享 Git 元数据，`--mode plan` 表达计划模式，`--sandbox` 限制终端。三者都不能保证所有工具只读或阻止外发。需要强制只读时使用受限环境并限制可用工具，无法满足就停止外部调用。仅允许分享节选时用独立的去敏材料目录，避免暴露整仓和历史。
 
+## 选择模型
+
+每次调用按任务设置下方的 `task`。独立审查和联合盲审用 `review`，架构设计、根因分析和方案对抗复审用 `analysis`，复现和定向修改用 `implementation`。明确要求另一个模型交叉验证时用 `cross-check`，并核对它与首轮模型不同。选择模型不改变写入权限。
+
+用户本次指定的模型 ID 优先，其次使用环境变量 `AGY_MODEL`，两者都为空时才用场景默认值。`AGY_MODEL` 由本模板读取。首次使用或切换账号后用 `agy models` 核对可用 ID。模型不可用时报告所选 ID 和原因，停止该次调用，不静默换型。
+
 ## 单次调用
 
 在同一 shell 中将任务写入 `$run/prompt.md`。示例中的提示词会出现在进程参数里，只放简短、非敏感指令。长材料可存入任务目录内供读取，标明路径。补齐以下示例中的范围。
@@ -42,10 +48,21 @@ worktree 共享 Git 元数据，`--mode plan` 表达计划模式，`--sandbox` �
 (
   cd "$run/tree" || exit 1
   prompt=$(cat "$run/prompt.md") && test -n "$prompt" || exit 1
-  agy --mode plan --sandbox --disable-slash-commands \
+  task=review
+  requested_model=''  # 仅在用户本次明确指定时填写模型 ID
+  case "$task" in
+    review)         default_model=gemini-4-neon-high ;;
+    analysis)       default_model=gemini-4-neon-xhigh ;;
+    implementation) default_model=gemini-4-neon-medium ;;
+    cross-check)    default_model=claude-opus-5-5-high ;;
+    *) printf 'Unknown task: %s\n' "$task" >&2; exit 2 ;;
+  esac
+  model=${requested_model:-${AGY_MODEL:-$default_model}}
+  printf '%s\n' "$model" >"$run/requested-model.txt" || exit 1
+  agy --model "$model" --mode plan --sandbox --disable-slash-commands \
     --print-timeout 10m --output-format text -p "$prompt"
 ) >"$run/report.txt" 2>"$run/stderr.log"
-status=$?
+agy_status=$?
 ```
 
 - 参数以本机 `agy --help` 为准。独立审查开新会话。同一任务需要追问时，核对 `agy conversations list` 后显式用 `--conversation <id>`，避免 `--continue` 串到其他任务。
