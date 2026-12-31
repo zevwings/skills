@@ -47,8 +47,8 @@ curl -fsSL https://raw.githubusercontent.com/zevwings/skills/main/install.sh | s
 
 | Skill | 说明 |
 | --- | --- |
-| [`codex-copilot`](./skills/codex-copilot/SKILL.md) | 外部 Codex CLI（`codex exec`）协同护栏：覆盖独立只读代码/PR 审核（`high`）、带威胁模型与边界的对抗复审、worktree 隔离委托施工（`medium`）、3 轮审修熔断、孤儿进程排查与安全误报降级。 |
-| [`agy-copilot`](./skills/agy-copilot/SKILL.md) | 由 Codex 等宿主调用外部 Antigravity CLI（`agy`），独立复审代码和方案，在隔离工作树中复现或修复问题，由主 Agent 核验结果。 |
+| [`codex-copilot`](./skills/codex-copilot/SKILL.md) | 外部 Codex CLI（`codex exec`）协同护栏：覆盖独立只读代码/PR 审核（`high`）、主 Agent + Codex 联合背靠背审核汇总（`co-review`）、带威胁模型与边界的对抗复审、worktree 隔离委托施工（`medium`）、3 轮审修熔断、孤儿进程排查与安全误报降级。 |
+| [`agy-copilot`](./skills/agy-copilot/SKILL.md) | 由 Codex 等宿主调用外部 Antigravity CLI（`agy`），支持独立复审、主 Agent + `agy` 联合背靠背审核汇总（`co-review`）、方案质疑及隔离工作树复现/修复，由主 Agent 核验结果。 |
 
 ## 目录约定
 

@@ -2,8 +2,10 @@
 name: agy-copilot
 description: >-
   Use external Antigravity CLI (agy) from another host for an independent
-  review, plan critique, bug reproduction or scoped edits when requested.
-  当用户要求借助 agy / Antigravity CLI 交叉审查、质疑方案、复现问题或定向修改时使用。
+  review, blind parallel co-review and synthesis, plan critique, bug
+  reproduction or scoped edits when requested.
+  当用户要求借助 agy / Antigravity CLI 交叉审查、与主 Agent 联合背靠背审核汇总
+  （co-review）、质疑方案、复现问题或定向修改时使用。
   当前宿主为 Antigravity 或已处于受托任务中时禁用，避免递归。
 ---
 
@@ -14,6 +16,7 @@ description: >-
 ## 选定输入
 
 - **独立审查**。先固定 base 与 head 的 SHA，说明采用三点 diff 还是工作区差异。先给需求、实际运行条件、项目规范和非目标，保留自己的根因猜测，减少诱导。
+- **联合审查（背靠背盲审）**。需要主 Agent 与 `agy` 一起审核汇总时，先后台启动 `agy` 独立审查（同样保留主 Agent 自身猜测）；主 Agent 趁等待窗口独立读源码完成自审并形成草稿，**双方都结束后再对照汇总**，避免锚定偏差与空等。
 - **方案复审**。给出候选方案及必须保留的行为，要求找一个能推翻方案的具体反例，并检查是否有更小的修法。
 - **复现或修改**。先约定失败现象、允许写入的路径、禁止触碰的行为、验证命令和停止条件。仅复现时禁止顺手修复。
 
@@ -52,6 +55,6 @@ status=$?
 ## 验收与收尾
 
 1. 对比任务前后的 `git status --short --untracked-files=all` 和 `git diff HEAD`，另查新增文件。遇到越界修改，隔离保留差异，禁止整包应用。
-2. 主 Agent 回到源码逐条核验关键发现，区分本次回归与已有问题。只移入审核通过的改动，独立运行定向验证。分别记录本地测试、模拟回放和真实环境结果。
+2. 主 Agent 回到源码逐条核验关键发现，区分本次回归与已有问题。联合审查时合并去重，按**双方共识**（高置信度直接纳入）、**单方报出**（回一手源码与契约裁定采纳或驳回）与**观点冲突**（列清双方证据，架构/范围取舍交用户拍板）交付一份统一汇总表（标注来源：`主 Agent / agy / 共识`），不直接堆砌两份原始报告。只移入审核通过的改动，独立运行定向验证。分别记录本地测试、模拟回放和真实环境结果。
 3. 复审聚焦已确认的问题和新增风险。没有可复现的新问题就结束。默认最多三轮，仍有分歧时列出证据缺口和待决取舍。
 4. 确认所需结果已保存且无待保留改动后，从原仓库执行 `git worktree remove "$run/tree"`。若工作树仍脏，先检查剩余内容，避免强制清理。按材料敏感性清理临时报告。

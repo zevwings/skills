@@ -2,14 +2,16 @@
 name: codex-copilot
 description: >-
   Orchestrate external Codex CLI (`codex exec`) from a primary agent (e.g.
-  Antigravity or Claude Code) for independent read-only code/PR review,
-  architecture or convergence audit, adversarial plan review, bug reproduction,
-  and strictly bounded implementation/fix delegation with worktree isolation,
-  threat-model boundaries, and bounded review-fix loops. Do NOT activate when
-  the current execution host itself is Codex CLI (prevents recursive self-calls).
-  当主 Agent 需要调度外部 codex cli 进行独立只读代码/PR审核、架构或收敛审计、
-  方案对抗复审、问题复现或带严格边界的委托修改与审修闭环时使用；若当前宿主本身是
-  Codex CLI，禁止触发。
+  Antigravity or Claude Code) for independent read-only code/PR review, blind
+  parallel co-review and synthesis, architecture or convergence audit,
+  adversarial plan review, bug reproduction, and strictly bounded
+  implementation/fix delegation with worktree isolation, threat-model
+  boundaries, and bounded review-fix loops. Do NOT activate when the current
+  execution host itself is Codex CLI or when already running inside a delegated
+  task (prevents recursive or ping-pong calls).
+  当主 Agent 需要调度外部 codex cli 进行独立只读代码/PR审核、主 Agent 与 Codex
+  联合背靠背审核汇总（co-review）、架构或收敛审计、方案对抗复审、问题复现或带严格边界的
+  委托修改与审修闭环时使用；若当前宿主本身是 Codex CLI 或已处于受托任务中，禁止触发。
 ---
 
 # Codex Copilot（外部 Codex CLI 协同护栏）
@@ -18,7 +20,7 @@ description: >-
 
 ## 0. 防递归与权责门禁（强制）
 
-1. **禁止自调递归**：若当前执行宿主本身就是 Codex CLI，**立即停止**，不要触发或执行 `codex exec`。
+1. **禁止自调与双向嵌套**：若当前执行宿主本身就是 Codex CLI，或当前已处于外部受托任务中，**立即停止**，禁止触发或执行 `codex exec`（避免自调递归或 `agy ↔ codex` 乒乓循环）。
 2. **权责边界**：Codex 只负责只读审核或指定边界内的复现与代码改动；默认禁止其执行 `git commit`、`git push`、合并 PR 或触碰范围外文件。最终验收、测试复核与 Git 交付权始终归主 Agent，且不替代项目既有 PR/发布门禁。
 3. **复用固定命令形态**：直接按 [cli-playbook.md](./references/cli-playbook.md) 拼装命令，不要每次任务重复运行 `codex exec --help`；仅当实际参数报错时再按需查看。
 
@@ -27,6 +29,7 @@ description: >-
 | 模式 | 适用场景 | 沙箱与档位默认值 |
 | --- | --- | --- |
 | `review` | 独立只读代码/PR 审核、收敛/架构审计 | `-s read-only --ephemeral --no-read-memories --effort high` |
+| `co-review` | 主 Agent 与 Codex 背靠背并行独立审核并交叉汇总 | Codex 走 `review` 档位后台运行；主 Agent 趁等待窗口独立自审，双方完成后再对照汇总 |
 | `delegate` | 问题复现、边界明确的定向修复或精修 | `-s workspace-write --effort medium`（按需加 `--approve-for-me`） |
 | `loop` | 并行多角度审核、方案对抗复审、有界审修闭环 | 审核用 `review` 档位；施工按需交主 Agent 或 `delegate`；默认 **3 轮熔断** |
 
@@ -41,7 +44,16 @@ description: >-
   5. **结构化输出**：要求输出 `Verdict (PASS | CHANGES_REQUESTED | BLOCK)`、`P0–P3` 分级发现（附精确文件路径、行号、证据、是否属当前变更范围）及覆盖边界。
 - 完成后，主 Agent 必须对关键发现做一手源码核验，再决定采纳、驳回或延后。
 
-### 模式 B：`delegate`（受控委托施工 / 复现 / 修复）
+### 模式 B：`co-review`（主 Agent + Codex 联合背靠背审核汇总）
+
+- **背靠背盲审与零空等**：先在后台启动 `codex exec` 只读审核（提供范围、规范、威胁模型，**保留主 Agent 自己的初步根因猜测以防诱导**）；主 Agent 不空等，立刻利用 4–5 分钟等待窗口独立读源码完成自审并形成草稿；**双方均完成后再拆开对照**，防止锚定偏差。
+- **三类交叉仲裁规则**：
+  - **双方共识**：两边独立发现的同类问题 → 高置信度，直接纳入必改/高优清单（附源码行号证据）；
+  - **单方报出**：仅主 Agent 或仅 Codex 提出 → 回到一手源码、生效规范与威胁模型逐条核验，明确裁定为「确认补漏（采纳）」或「误报/过度假设（驳回并给理由）」；
+  - **观点冲突**：双方结论相反 → 列清各自源码依据与权衡；小分歧可补一轮聚焦争议点的对抗复审，涉及架构/范围取舍交用户拍板。
+- **统一交付**：按 [prompt-templates.md](./references/prompt-templates.md) 的联合汇总模板向用户交付**一份去重后的总表**（标注来源 `主 Agent | Codex | 共识`、核验裁决与归属），不直接堆砌两份原始长报告。
+
+### 模式 C：`delegate`（受控委托施工 / 复现 / 修复）
 
 - **工作区隔离**：若主工作区有未提交改动，或需要并行执行多个任务，主 Agent 必须先创建独立 `git worktree add --detach <worktree> <base>`（有子模块时补初始化并声明禁止回写）。任务收尾验收推送后及时 `git worktree remove`。
 - **派发前先定边界**：主 Agent 先查清相关引用范围，在 Prompt 中显式写明：
@@ -52,7 +64,7 @@ description: >-
 - **权限克制**：默认 `-s workspace-write`；仅在任务明确需要非交互自动审批命令时加 `--approve-for-me`；**严禁使用 `--dangerously-bypass-approvals-and-sandbox`**。
 - **验收闭环**：Codex 完成后，主 Agent 必须独立检查 `git status`、`git diff`（核对无越界改动）与验证结果，再决定是否提交或推送。
 
-### 模式 C：`loop`（并行审核、对抗复审与有界审修闭环）
+### 模式 D：`loop`（并行审核、对抗复审与有界审修闭环）
 
 - **大型改动推荐流程**：
   1. 并行启动两路只读 `codex exec`（例如：收敛/边界审计 + 正确性/回归审查），输出到不同 `-o` 文件。
