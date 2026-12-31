@@ -1,0 +1,69 @@
+# zevwings/skills
+
+可复用的通用 Agent Skills 仓库，附带无外部依赖的 POSIX Shell 安装脚本，支持直接通过 `raw.githubusercontent.com` 一键安装到 `~/.agents/skills/`。
+
+## 一键安装
+
+安装全部 Skill 到 `~/.agents/skills/`（保留该目录下已有的其他 Skill，不清空目录）：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zevwings/skills/main/install.sh | sh
+```
+
+查看仓库内可用 Skill：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zevwings/skills/main/install.sh | sh -s -- --list
+```
+
+## 常用参数
+
+通过 `sh -s -- <参数>` 传入选项：
+
+| 参数 | 说明 |
+| --- | --- |
+| `--skill <name>` | 仅安装/更新指定 Skill（可重复传入） |
+| `--ref <ref>` | 指定分支、Tag 或 Commit SHA（默认 `main`） |
+| `--dest <dir>` | 自定义安装目录（默认 `$HOME/.agents/skills`） |
+| `--link-claude` | 在 `$HOME/.claude/skills/<name>` 创建软链 |
+| `--link-gemini` | 在 `$HOME/.gemini/config/skills/<name>` 创建软链 |
+| `--uninstall <name>` | 卸载指定 Skill 并清理指向它的匹配软链（可重复传入） |
+| `--local [dir]` | 从本地仓库检出目录安装，不下载 tarball |
+| `--list` | 列出可用 Skill，不修改安装目录 |
+
+示例：仅安装 `codex-copilot` 并同时软链给 Claude Code：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zevwings/skills/main/install.sh | sh -s -- --skill codex-copilot --link-claude
+```
+
+本地测试安装：
+
+```sh
+./install.sh --local --dest /tmp/skills-test
+```
+
+## 已收录 Skills
+
+| Skill | 说明 |
+| --- | --- |
+| [`codex-copilot`](./skills/codex-copilot/SKILL.md) | 外部 Codex CLI（`codex exec`）协同护栏：覆盖独立只读代码/PR 审核（`high`）、带威胁模型与边界的对抗复审、worktree 隔离委托施工（`medium`）、3 轮审修熔断、孤儿进程排查与安全误报降级。 |
+
+## 目录约定
+
+```text
+.
+├── install.sh              # POSIX sh 安装/更新/卸载脚本（tarball 原子替换）
+└── skills/
+    └── <skill-name>/
+        ├── SKILL.md        # 必填：Skill 入口与触发说明
+        └── references/     # 可选：参考手册与 Prompt 模板
+```
+
+新增 Skill 时只需放在 `skills/<skill-name>/` 并提供 `SKILL.md`，`install.sh` 会自动发现并完整复制该目录。
+
+## 隐私与安全约定
+
+- 本仓库为 **Public**，仅存放通用、去敏的 Skill 与脚本，不包含任何私有项目名、内部模型/账号标识、密钥或本机绝对路径。
+- `install.sh` 仅替换本次选中的 `~/.agents/skills/<name>` 子目录（通过同目录暂存 + 备份原子切换），不会修改或删除其他无关 Skill。
+- 若使用私人 fork 仓库，可通过环境变量 `GITHUB_TOKEN` 传入访问令牌。
