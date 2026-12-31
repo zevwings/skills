@@ -31,7 +31,21 @@ description: >-
 | `review` | 独立只读代码/PR 审核、收敛/架构审计 | `-s read-only --ephemeral --no-read-memories --effort high` |
 | `co-review` | 主 Agent 与 Codex 背靠背并行独立审核并交叉汇总 | Codex 走 `review` 档位后台运行；主 Agent 趁等待窗口独立自审，双方完成后再对照汇总 |
 | `delegate` | 问题复现、边界明确的定向修复或精修 | `-s workspace-write --effort medium`（按需加 `--approve-for-me`） |
-| `loop` | 并行多角度审核、方案对抗复审、有界审修闭环 | 审核用 `review` 档位；施工按需交主 Agent 或 `delegate`；默认 **3 轮熔断** |
+| `loop` | 并行多角度审核、方案对抗复审、有界审修闭环 | 常规审核 `high`、架构/根因/对抗复审 `xhigh`；施工按需交主 Agent 或 `delegate`；默认 **3 轮熔断** |
+
+### 选择模型与推理深度
+
+每次调用按任务设置 `task`，与 `agy-copilot` 保持同一套 4 任务契约。选择模型不改变沙箱写入权限：
+
+| `task` | 适用场景 | 默认 `--effort` | 说明 |
+| --- | --- | --- | --- |
+| `review` | 独立审查和联合盲审（`review` / `co-review`） | `high` | 常规代码与 PR 审查 |
+| `analysis` | 架构设计、根因分析和方案对抗复审 | `xhigh` | 深层推理与边界复核 |
+| `implementation` | 复现和定向修改（`delegate`） | `medium` | 兼顾速度与精度 |
+| `cross-check` | 跨模型交叉验证 | `high` | 从 Antigravity / Claude 调 Codex 本身即异构；需指定专用复核模型时由用户或 `CODEX_MODEL` 传入 |
+
+- **模型优先级**：**用户本次明确指定（`requested_model`）> 环境变量 `CODEX_MODEL` > 省略 `-m`（继承 `~/.codex/config.toml` 默认模型）**；若设置 `CODEX_PROFILE`，追加 `-p "$CODEX_PROFILE"`。
+- **记录与 fail-fast**：执行前将本次实际使用的 `task` / `model` / `effort` 写入 `<scratch>/requested-model.txt`。模型或 `--effort` 档位不可用时，报告所选值与原因并停止该次调用，**不静默换型或静默降级**。
 
 ### 模式 A：`review`（独立只读审核）
 

@@ -14,22 +14,33 @@
 
 ## 2. 标准命令模板
 
-### 2.1 单路只读审核（默认 `--effort high`）
+### 2.1 单路只读审核（按 `task` 选择 `--effort`）
+
+按优先级解析可选模型与 profile（未设变量时省略 `-m`/`-p`，直接继承 `~/.codex/config.toml`）：
 
 ```sh
-codex exec \
-  -C "<repo-or-worktree>" \
-  -s read-only \
-  --ephemeral \
-  --no-read-memories \
-  --color never \
-  --effort high \
+task=review           # review | analysis | implementation | cross-check
+requested_model=''    # 仅在用户本次明确指定时填写模型 ID
+case "$task" in
+  review)         effort=high ;;
+  analysis)       effort=xhigh ;;
+  implementation) effort=medium ;;
+  cross-check)    effort=high ;;
+  *) printf 'Unknown task: %s\n' "$task" >&2; exit 2 ;;
+esac
+model="${requested_model:-${CODEX_MODEL:-}}"
+printf 'task=%s model=%s effort=%s\n' "$task" "${model:-<config-default>}" "$effort" \
+  > "<scratch>/requested-model.txt" || exit 1
+
+set -- -C "<repo-or-worktree>" -s read-only --ephemeral --no-read-memories --color never --effort "$effort"
+[ -n "$model" ] && set -- "$@" -m "$model"
+[ -n "${CODEX_PROFILE:-}" ] && set -- "$@" -p "$CODEX_PROFILE"
+
+codex exec "$@" \
   -o "<scratch>/codex-review.md" \
   - < "<scratch>/prompt-review.md" \
   > "<scratch>/codex-review.log" 2>&1
 ```
-
-需要指定模型时追加 `-m "<model>"`。
 
 ### 2.2 双路并行只读审核
 
@@ -51,14 +62,21 @@ codex exec -C "<worktree>" -s read-only --ephemeral --no-read-memories --color n
   > "<scratch>/codex-pr-review.log" 2>&1
 ```
 
-### 2.3 受控委托施工 / 复现 / 修复（默认 `--effort medium`）
+### 2.3 受控委托施工 / 复现 / 修复（`task=implementation`，默认 `--effort medium`）
 
 ```sh
-codex exec \
-  -C "<worktree>" \
-  -s workspace-write \
-  --effort medium \
-  --color never \
+task=implementation
+effort=medium
+requested_model=''    # 仅在用户本次明确指定时填写模型 ID
+model="${requested_model:-${CODEX_MODEL:-}}"
+printf 'task=%s model=%s effort=%s\n' "$task" "${model:-<config-default>}" "$effort" \
+  > "<scratch>/requested-model.txt" || exit 1
+
+set -- -C "<worktree>" -s workspace-write --effort "$effort" --color never
+[ -n "$model" ] && set -- "$@" -m "$model"
+[ -n "${CODEX_PROFILE:-}" ] && set -- "$@" -p "$CODEX_PROFILE"
+
+codex exec "$@" \
   -o "<scratch>/codex-last-msg.md" \
   - < "<scratch>/prompt-delegate.md" \
   > "<scratch>/codex-delegate.log" 2>&1
@@ -119,3 +137,7 @@ tail -n 20 "<scratch>"/codex-*.log
 `-s read-only` 沙箱无法写入 `target/`、缓存目录或临时锁文件。Prompt 中应明确告知 Codex：
 - 不要执行会写盘的构建、测试或指纹刷新命令；
 - 在报告的“覆盖范围与未验证项”中如实说明本次未执行的检查项。
+
+### 4.5 模型或 `--effort` 档位不可用
+
+`codex exec` 若明确报错所选模型或 `--effort` 档位（如 `xhigh`）不受支持，立即如实报告 `task`、`model`、`effort` 及 stderr 原因并停止该次调用（fail-fast）；未经用户确认，不静默换型或静默降级档位。

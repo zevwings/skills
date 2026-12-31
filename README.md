@@ -47,8 +47,15 @@ curl -fsSL https://raw.githubusercontent.com/zevwings/skills/main/install.sh | s
 
 | Skill | 说明 |
 | --- | --- |
-| [`codex-copilot`](./skills/codex-copilot/SKILL.md) | 外部 Codex CLI（`codex exec`）协同护栏：覆盖独立只读代码/PR 审核（`high`）、主 Agent + Codex 联合背靠背审核汇总（`co-review`）、带威胁模型与边界的对抗复审、worktree 隔离委托施工（`medium`）、3 轮审修熔断、孤儿进程排查与安全误报降级。 |
-| [`agy-copilot`](./skills/agy-copilot/SKILL.md) | 由 Codex 等宿主调用外部 Antigravity CLI（`agy`），支持独立复审、主 Agent + `agy` 联合背靠背审核汇总（`co-review`）、方案质疑及隔离工作树复现/修复，由主 Agent 核验结果。 |
+| [`codex-copilot`](./skills/codex-copilot/SKILL.md) | 外部 Codex CLI（`codex exec`）协同护栏：覆盖 4 类 `task` 路由（`review` / `analysis` / `implementation` / `cross-check`）、独立只读代码/PR 审核、主 Agent + Codex 联合背靠背审核汇总（`co-review`）、worktree 隔离委托施工、3 轮审修熔断、孤儿进程排查与安全误报降级。 |
+| [`agy-copilot`](./skills/agy-copilot/SKILL.md) | 由 Codex 等宿主调用外部 Antigravity CLI（`agy`），覆盖 4 类 `task` 默认模型路由（`review` / `analysis` / `implementation` / `cross-check`）、独立复审、主 Agent + `agy` 联合背靠背审核汇总（`co-review`）、方案质疑及隔离工作树复现/修复，由主 Agent 核验结果。 |
+
+### 模型与深度覆写（可选）
+
+两份 copilot Skill 共用同一套 4 类 `task` 契约（`review` / `analysis` / `implementation` / `cross-check`）与 fail-fast 原则（不可用即报错停止，不静默换型或降级）：
+
+- `agy-copilot`：`requested_model` > `AGY_MODEL` > 场景默认模型；调用前可通过 `agy models` 核对可用 ID。
+- `codex-copilot`：`requested_model` > `CODEX_MODEL` > `~/.codex/config.toml` 默认模型（另可选 `CODEX_PROFILE`），按 4 类 `task` 自动匹配 `--effort`（`high` / `xhigh` / `medium` / `high`）。
 
 ## 目录约定
 
